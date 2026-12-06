@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>CEDI TRACKER</title>
+<meta name="description" content="Budget your cedis: plan from your income, track what you spend, save and invest, and see what's left.">
+<meta name="theme-color" content="#0b0b0b">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="icon.svg">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="top">
+  <div class="top__row">
+    <div class="brand">
+      <svg class="brand__mark" viewBox="0 0 40 40" aria-hidden="true"><circle cx="20" cy="20" r="20" fill="var(--mint)"/><path d="M20 8l3.4 8.2 8.8.6-6.8 5.7 2.2 8.6L20 26.4l-7.6 4.7 2.2-8.6-6.8-5.7 8.8-.6z" fill="#0b0b0b"/></svg>
+      <span class="brand__name">CEDI TRACKER</span>
+    </div>
+    <div class="top__tools">
+      <span class="save" id="saveStatus" role="status" aria-live="polite">Saved in this browser</span>
+      <div class="year" role="group" aria-label="Year">
+        <button class="year__btn" type="button" data-yearstep="-1" aria-label="Previous year">‹</button>
+        <span class="year__val" id="yearVal">2026</span>
+        <button class="year__btn" type="button" data-yearstep="1" aria-label="Next year">›</button>
+      </div>
+      <details class="menu">
+        <summary aria-label="More options">More</summary>
+        <div class="menu__list">
+          <button type="button" id="installBtn" hidden></button>
+          <button type="button" id="exportBtn">Export backup</button>
+          <label for="importFile">Import backup</label>
+          <input id="importFile" type="file" accept="application/json" hidden>
+          <button type="button" id="sampleMenuBtn">Load sample data</button>
+          <button type="button" id="clearBtn" class="danger">Start fresh</button>
+        </div>
+      </details>
+    </div>
+  </div>
+  <nav class="tabs" id="tabs" aria-label="Months and views"></nav>
+</header>
+<main id="view" tabindex="-1"></main>
+<div class="tip" id="tip" role="tooltip" hidden></div>
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+<script src="app.js"></script>
+</body>
+</html>
