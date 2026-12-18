@@ -30,7 +30,7 @@
   ];
 
   function freshState() {
-    return { version: 2, year: new Date().getFullYear(), plannedIncome: 0, incomePlan: {},
+    return { version: 3, year: new Date().getFullYear(), plannedIncome: 0, incomePlan: {},
       categories: DEFAULT_CATEGORIES.map(function (c) { return Object.assign({}, c); }),
       transactions: [], overrides: {}, hidden: {}, updatedAt: 0 };
   }
@@ -69,11 +69,21 @@
     d.categories.forEach(function (c) {
       if (!c.group) c.group = (c.id === "savings" || /sav|susu/i.test(c.name)) ? "save" : (/invest|t-bill|stock|fund/i.test(c.name) ? "invest" : "spend");
     });
-    if (d.version !== 2) {
+    if (!d.version || d.version < 2) {
       if (!d.categories.some(function (c) { return c.group === "invest"; })) {
         d.categories.push({ id: "invest", name: "T-bills & funds", budget: 0, group: "invest" });
       }
       d.version = 2;
+    }
+    if (d.version === 2) {
+      /* Each month now keeps its own amount. Months already in use keep the amount they were showing. */
+      if (d.plannedIncome > 0) {
+        var used = {}, now = new Date();
+        d.transactions.forEach(function (t) { used[t.date.slice(0, 7)] = true; });
+        used[now.getFullYear() + "-" + String(now.getMonth() + 1).padStart(2, "0")] = true;
+        Object.keys(used).forEach(function (k) { if (d.incomePlan[k] === undefined) d.incomePlan[k] = d.plannedIncome; });
+      }
+      d.version = 3;
     }
     d.transactions.forEach(function (t) {
       if (t.type === "income" && !t.source) t.source = "salary";
@@ -187,8 +197,10 @@
 
   function monthKey(m, y) { return (y || state.year) + "-" + String(m + 1).padStart(2, "0"); }
   function plannedFor(m) {
-    var v = state.incomePlan[monthKey(m)];
-    return v !== undefined ? v : state.plannedIncome;
+    return state.incomePlan[monthKey(m)] || 0;
+  }
+  function prevAmount(m) {
+    return m > 0 ? plannedFor(m - 1) : (state.incomePlan[(state.year - 1) + "-12"] || 0);
   }
   function budgetFor(c, m) {
     var o = state.overrides[monthKey(m)];
@@ -257,6 +269,7 @@
     ];
     var inc = [["01", "Monthly salary", "salary", 6500], ["20", "Mutual fund payout", "returns", 140], ["24", "Birthday gift from Auntie", "gift", 300]];
     [cur - 2, cur - 1, cur].filter(function (m) { return m >= 0; }).forEach(function (m, i, arr) {
+      st.incomePlan[y + "-" + String(m + 1).padStart(2, "0")] = 6500;
       var bump = i === arr.length - 2 ? 1.15 : 1;
       out.forEach(function (o) { st.transactions.push({ id: uid(), date: y + "-" + String(m + 1).padStart(2, "0") + "-" + o[0], description: o[1], type: "expense", category: o[2], amount: Math.round(o[3] * (o[2] === "food" || o[2] === "transport" ? bump : 1) * 100) / 100 }); });
       inc.forEach(function (o, k) {
@@ -312,7 +325,7 @@
     return '<div class="fig-n"><div class="fig-n__l">' + label + '</div><div class="fig-n__v">' + value + '</div><div class="fig-n__c ' + (capCls || "") + '">' + caption + "</div></div>";
   }
   function moneyInput(id, value, label, extra) {
-    return '<div class="money-in"><span>GH₵</span><input id="' + id + '" type="number" inputmode="decimal" min="0" step="10" value="' + (value || "") + '" placeholder="0" aria-label="' + esc(label) + '"' + (extra || "") + "></div>";
+    return '<div class="money-in"><span>GH₵</span><input id="' + id + '" type="number" inputmode="decimal" min="0" step="0.01" value="' + (value || "") + '" placeholder="0" aria-label="' + esc(label) + '"' + (extra || "") + "></div>";
   }
 
   /* ================= navigation ================= */
@@ -369,7 +382,7 @@
       field = '<form class="ask" id="askForm"><div class="hero__label">Start here</div>' +
         '<label for="askIncome" class="hero__big" style="font-size:clamp(26px,3.6vw,36px);white-space:normal;line-height:1.15">How much money are you budgeting with in ' + mName + "?</label>" +
         moneyInput("askIncome", "", "Money to budget with in " + mName, " required") +
-        '<label class="check"><input type="checkbox" id="askSame" checked> Use this amount for every month</label>' +
+        (prevAmount(m) > 0 ? '<button class="link" type="button" id="copyPrev" style="align-self:flex-start;padding:0;color:var(--field-ink)">Use ' + MONTHS[(m + 11) % 12] + "’s amount (" + cedi(prevAmount(m)) + ")</button>" : "") +
         '<button class="btn" type="submit">Set my budget money</button></form>';
     } else {
       var base = s.received > 0 ? s.received : planned;
@@ -396,7 +409,7 @@
     var plan = '<div class="hero__plan">' +
       '<div class="plan-in"><label for="planIncome">Money to budget with in ' + mName + "</label>" +
       moneyInput("planIncome", planned || "", "Money to budget with in " + mName) +
-      (state.incomePlan[monthKey(m)] !== undefined ? '<button class="link" type="button" id="resetPlan">Use default (' + cedi(state.plannedIncome, true) + ")</button>" : "") + "</div>" +
+      "</div>" +
       '<div class="figrow">' +
         figN("Estimated budget", cedi(s.budgeted), planned <= 0 ? "Set your money to compare" : (s.unbudgeted >= 0 ? cedi(s.unbudgeted) + " not budgeted" : cedi(-s.unbudgeted) + " more than you have"), planned > 0 && s.unbudgeted < 0 ? "neg" : "") +
         figN("Actually gone out", cedi(s.out), s.budgetLeft >= 0 ? cedi(s.budgetLeft) + " of budget left" : cedi(-s.budgetLeft) + " over budget", s.budgetLeft < 0 ? "neg" : "pos") +
@@ -477,7 +490,7 @@
         return '<div class="meter"><div class="meter__name">' + esc(c.name) + "</div>" +
           '<div class="meter__track" data-tip="' + esc(c.name + "\n" + cedi(sp) + " of " + cedi(b) + " · " + Math.round(p) + "%") + '"><div class="meter__fill ' + (over ? "over" : "") + '" style="width:' + Math.min(p, 100) + "%;background:" + g.color + '"></div></div>' +
           '<div class="meter__nums"><span class="num">' + cedi(sp) + '</span><span class="of">of GH₵</span>' +
-          '<input class="mini" type="number" min="0" step="10" value="' + b + '" data-mbudget="' + esc(c.id) + '" aria-label="' + esc(c.name) + " budget for " + mName + '">' + tag +
+          '<input class="mini" type="number" min="0" step="0.01" value="' + b + '" data-mbudget="' + esc(c.id) + '" aria-label="' + esc(c.name) + " budget for " + mName + '">' + tag +
           (isCustom(c, m) ? '<button class="link" type="button" data-resetb="' + esc(c.id) + '">Reset</button>' : "") +
           '<button class="link danger" type="button" data-hideb="' + esc(c.id) + '">Remove</button></div></div>';
       }).join("");
@@ -621,7 +634,7 @@
     var rows = state.categories.map(function (c) {
       return '<div class="cat"><div class="dotname"><i style="background:' + groupOf(c.group).color + '"></i>' + esc(c.name) + "</div>" +
         groupSel(c.group, 'data-group="' + esc(c.id) + '" aria-label="Type for ' + esc(c.name) + '"') +
-        '<input class="inp num" type="number" min="0" step="10" value="' + c.budget + '" data-budget="' + esc(c.id) + '" aria-label="Monthly budget for ' + esc(c.name) + '">' +
+        '<input class="inp num" type="number" min="0" step="0.01" value="' + c.budget + '" data-budget="' + esc(c.id) + '" aria-label="Monthly budget for ' + esc(c.name) + '">' +
         '<button class="link danger" type="button" data-delcat="' + esc(c.id) + '">Delete</button></div>';
     }).join("");
     var parts = [
@@ -633,15 +646,15 @@
     var ptotal = parts.reduce(function (a, p) { return a + p.value; }, 0);
     viewEl.innerHTML = "<h1>Budgets</h1>" +
       '<p class="sub" style="margin-top:8px">These are the defaults for every month. Change or remove one for a single month on that month’s page.</p>' +
-      '<div class="hero"><div class="hero__field"><div><div class="hero__label">Your usual monthly money</div>' +
+      '<div class="hero"><div class="hero__field"><div><div class="hero__label">Your typical monthly money (for planning on this page)</div>' +
         '<form id="defIncomeForm" class="ask" style="margin-top:10px">' + moneyInput("defIncome", state.plannedIncome || "", "Usual money to budget with each month") + "</form></div>" +
-        '<div class="hero__note">' + (state.plannedIncome - totalBudget >= 0 ? "<strong>" + cedi(state.plannedIncome - totalBudget) + "</strong> a month isn’t budgeted yet." : "Your budgets are <strong>" + cedi(totalBudget - state.plannedIncome) + "</strong> more than this.") + "</div></div>" +
+        '<div class="hero__note">' + (state.plannedIncome - totalBudget >= 0 ? "<strong>" + cedi(state.plannedIncome - totalBudget) + "</strong> a month isn’t budgeted yet." : "Your budgets are <strong>" + cedi(totalBudget - state.plannedIncome) + "</strong> more than this.") + " Each month keeps its own amount, set on that month’s page.</div></div>" +
       '<div class="hero__plan"><div class="figrow">' + figN("Spending", cedi(totals.spend), pct(totals.spend, state.plannedIncome) + "% of your money") + figN("Savings", cedi(totals.save), pct(totals.save, state.plannedIncome) + "% of your money") + figN("Investments", cedi(totals.invest), pct(totals.invest, state.plannedIncome) + "% of your money") + "</div>" +
         (ptotal > 0 ? seg(parts, ptotal) + legend(parts, ptotal) : "") + "</div></div>" +
       '<section><h2>Categories</h2><p class="sub">Set each one as spending, savings or an investment.</p>' + rows +
       '<form class="cat-add" id="catForm"><div class="field"><label for="cName">New category</label><input id="cName" name="name" required maxlength="40" placeholder="e.g. Susu contribution"></div>' +
       '<div class="field"><label for="cGroup">Type</label>' + groupSel("spend", 'id="cGroup" name="group"') + "</div>" +
-      '<div class="field"><label for="cBud">Monthly budget</label><input id="cBud" name="budget" type="number" min="0" step="10" value="0"></div>' +
+      '<div class="field"><label for="cBud">Monthly budget</label><input id="cBud" name="budget" type="number" min="0" step="0.01" value="0"></div>' +
       '<button class="btn" type="submit">Add category</button></form></section>';
   }
 
@@ -678,7 +691,7 @@
     if (show) { setKeyed(state.hidden, monthKey(view.month), show.getAttribute("data-showb"), null, true); save(); render(); toast("Added back to " + MONTHS[view.month] + "."); return; }
     var rb = t.closest("[data-resetb]");
     if (rb) { setKeyed(state.overrides, monthKey(view.month), rb.getAttribute("data-resetb"), null, true); save(); render(); toast("Back to the default budget."); return; }
-    if (t.closest("#resetPlan")) { delete state.incomePlan[monthKey(view.month)]; save(); render(); toast("Using your usual monthly money."); return; }
+    if (t.closest("#copyPrev")) { state.incomePlan[monthKey(view.month)] = prevAmount(view.month); save(); render(); toast("Budget money set for " + MONTHS[view.month] + " only."); return; }
 
     var dc = t.closest("[data-delcat]");
     if (dc) {
@@ -731,9 +744,8 @@
     } else if (f.id === "askForm") {
       var v = num(document.getElementById("askIncome").value);
       if (!v) { toast("Enter the amount you’re budgeting with."); return; }
-      if (document.getElementById("askSame").checked) { state.plannedIncome = v; delete state.incomePlan[monthKey(view.month)]; }
-      else state.incomePlan[monthKey(view.month)] = v;
-      save(); render(); toast("Budget money set for " + MONTHS[view.month] + ".");
+      state.incomePlan[monthKey(view.month)] = v;
+      save(); render(); toast("Budget money set for " + MONTHS[view.month] + " only.");
     } else if (f.id === "catForm") {
       var cd = new FormData(f), name = String(cd.get("name")).trim();
       if (!name) return;
@@ -758,9 +770,8 @@
     }
     if (t.id === "planIncome") {
       var v = num(t.value), key = monthKey(view.month);
-      if (v === state.plannedIncome) delete state.incomePlan[key]; else state.incomePlan[key] = v;
-      if (!state.plannedIncome && v) { state.plannedIncome = v; delete state.incomePlan[key]; }
-      save(); render(); toast("Money to budget with updated for " + MONTHS[view.month] + ".");
+      if (v) state.incomePlan[key] = v; else delete state.incomePlan[key];
+      save(); render(); toast("Money to budget with updated for " + MONTHS[view.month] + " only.");
     } else if (t.id === "defIncome") {
       state.plannedIncome = num(t.value); save(); render(); toast("Usual monthly money updated.");
     } else if (t.hasAttribute("data-mbudget")) {

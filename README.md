@@ -6,7 +6,7 @@ A personal budgeting app in Ghana cedis (GH₵). Plan from the money you have, t
 
 ## What it does
 
-- **Starts with your money.** Set how much you're budgeting with each month, as a default or for one month only.
+- **Starts with your money.** Set how much you're budgeting with for each month. Every month keeps its own amount, so changing one never changes another.
 - **Estimated vs actual.** See your planned budget, what has actually gone out, what's left of the budget, and how much of your money isn't budgeted yet.
 - **Where your money went.** A donut chart splits the month into spending, savings, investments and money not used yet.
 - **Money in by source.** Salary, investment returns, gifts received and other income, plus money you're still expecting.
